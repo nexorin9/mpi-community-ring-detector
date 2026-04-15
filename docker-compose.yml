@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  # Golang Detection Engine
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: engine
+    container_name: mpi-ring-engine
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    environment:
+      - GIN_MODE=release
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/stats"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  # Node.js Web Server
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+    container_name: mpi-ring-web
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - GOLANG_ENGINE_URL=http://engine:8080
+    depends_on:
+      engine:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+networks:
+  default:
+    name: mpi-ring-network
+    driver: bridge

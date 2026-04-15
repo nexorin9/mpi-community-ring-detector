@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MPI 患者串线检测 - 图可视化</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+  <div class="app-container" id="app">
+    <!-- Header -->
+    <header class="app-header">
+      <h1 class="app-title">MPI 患者串线检测 - 图可视化</h1>
+      <div class="header-controls">
+        <div class="engine-status">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">检测引擎</span>
+        </div>
+        <button class="control-btn" onclick="toggleDarkMode()" title="切换主题">◐</button>
+        <button class="control-btn" onclick="resetZoom()" title="重置视图">⊙</button>
+        <button class="control-btn" onclick="toggleFullscreen()" title="全屏">⛶</button>
+        <button class="control-btn" onclick="exportPNG()" title="导出PNG">📷</button>
+        <button class="control-btn" onclick="toggleTimeline()" title="时间线">📅</button>
+        <button class="control-btn" onclick="refreshData()" title="刷新">↻</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Sidebar -->
+      <aside class="sidebar">
+        <!-- Filter Section -->
+        <div class="filter-section">
+          <div class="sidebar-title">节点筛选</div>
+          <div class="filter-row">
+            <input type="checkbox" id="showPatients" class="filter-checkbox" checked onchange="updateFilters()">
+            <label for="showPatients" class="filter-checkbox-label">患者节点</label>
+          </div>
+          <div class="filter-row">
+            <input type="checkbox" id="showVisits" class="filter-checkbox" checked onchange="updateFilters()">
+            <label for="showVisits" class="filter-checkbox-label">就诊节点</label>
+          </div>
+          <div class="filter-row">
+            <input type="checkbox" id="showSuspiciousOnly" class="filter-checkbox" onchange="updateFilters()">
+            <label for="showSuspiciousOnly" class="filter-checkbox-label">仅可疑边</label>
+          </div>
+        </div>
+
+        <!-- Advanced Filter Section -->
+        <div class="filter-section">
+          <div class="sidebar-title">社区筛选</div>
+          <div class="filter-row">
+            <span class="filter-label">评分≥</span>
+            <input type="number" id="minScore" class="filter-number" value="0" min="0" max="100" step="1" onchange="updateFilters()">
+          </div>
+          <div class="filter-row">
+            <span class="filter-label">模式</span>
+            <select id="patternFilter" class="filter-select" onchange="updateFilters()">
+              <option value="">全部</option>
+              <option value="shared_card">共用就诊卡</option>
+              <option value="same_id">同身份证</option>
+              <option value="high_risk_address">高危地址</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Community List -->
+        <div class="sidebar-section">
+          <div class="sidebar-title">可疑社区</div>
+        </div>
+        <div class="community-list" id="communityList">
+          <div style="padding: 20px; text-align: center; color: var(--text-secondary); font-size: 12px;">
+            暂无数据<br>
+            <small>请先上传图数据</small>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Graph Container -->
+      <div class="graph-container" id="graphContainer">
+        <svg id="graph-canvas"></svg>
+
+        <!-- Legend -->
+        <div class="legend">
+          <div class="legend-title">图例</div>
+          <div class="legend-item">
+            <span class="legend-circle" style="background: var(--patient-color)"></span>
+            <span>患者节点</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-circle" style="background: var(--visit-color)"></span>
+            <span>就诊节点</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-line" style="background: var(--edge-suspicious-card)"></span>
+            <span>共用就诊卡</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-line" style="background: var(--edge-suspicious-id)"></span>
+            <span>同身份证</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-line" style="background: var(--edge-suspicious-address)"></span>
+            <span>高危地址</span>
+          </div>
+        </div>
+
+        <!-- Info Panel -->
+        <div class="info-panel" id="infoPanel">
+          <div class="info-panel-title">图统计</div>
+          <div class="info-stat">
+            <span class="info-stat-label">患者节点</span>
+            <span class="info-stat-value" id="statPatients">-</span>
+          </div>
+          <div class="info-stat">
+            <span class="info-stat-label">就诊节点</span>
+            <span class="info-stat-value" id="statVisits">-</span>
+          </div>
+          <div class="info-stat">
+            <span class="info-stat-label">总边数</span>
+            <span class="info-stat-value" id="statEdges">-</span>
+          </div>
+          <div class="info-stat">
+            <span class="info-stat-label">可疑社区</span>
+            <span class="info-stat-value" id="statCommunities">-</span>
+          </div>
+          <div class="info-stat">
+            <span class="info-stat-label">可疑边</span>
+            <span class="info-stat-value" id="statSuspiciousEdges">-</span>
+          </div>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="zoom-controls">
+          <button class="zoom-btn" onclick="zoomIn()">+</button>
+          <button class="zoom-btn" onclick="zoomOut()">−</button>
+        </div>
+
+        <!-- Graph Placeholder -->
+        <div class="graph-placeholder" id="graphPlaceholder">
+          <div class="graph-placeholder-icon">◉</div>
+          <div class="graph-placeholder-text">
+            暂无图数据<br>
+            <small>通过 /api/graph/upload 上传数据后显示</small>
+          </div>
+        </div>
+
+        <!-- Timeline Panel -->
+        <div class="timeline-panel" id="timelinePanel" style="display: none;">
+          <div class="timeline-header">
+            <h3 class="timeline-title">患者就诊时间线</h3>
+            <button class="timeline-close" onclick="toggleTimeline()">×</button>
+          </div>
+          <div class="timeline-content" id="timelineContent"></div>
+        </div>
+
+        <!-- Patient Detail Panel -->
+        <div class="detail-panel" id="detailPanel">
+          <div class="detail-header">
+            <h3 class="detail-title">患者详情</h3>
+            <button class="detail-close" onclick="closeDetailPanel()">×</button>
+          </div>
+          <div class="detail-content" id="detailContent"></div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+          <div class="loading-spinner"></div>
+          <div class="loading-text">加载中...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tooltip -->
+    <div class="node-tooltip" id="tooltip"></div>
+  </div>
+
+  <script>
+    // ============================================
+    // State
+    // ============================================
+    let graphData = null;
+    let communities = [];
+    let activeCommunityId = null;
+    let simulation = null;
+    let svg = null;
+    let g = null;
+    let zoom = null;
+    let width = 0;
+    let height = 0;
+
+    // Filters
+    let showPatients = true;
+    let showVisits = true;
+    let showSuspiciousOnly = false;
+    let minScore = 0;
+    let patternFilter = '';
+    let isDarkMode = true;
+    let selectedPatient = null;
+
+    // ============================================
+    // API Functions
+    // ============================================
+    const API_BASE = window.location.origin;
+
+    async function checkEngineStatus() {
+      try {
+        const response = await fetch(`${API_BASE}/api/engine/status`);
+        const data = await response.json();
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        if (data.connected) {
+          statusDot.className = 'status-dot connected';
+          statusText.textContent = '引擎已连接';
+        } else {
+          statusDot.className = 'status-dot disconnected';
+          statusText.textContent = '引擎未连接';
+        }
+        return data.connected;
+      } catch (e) {
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        statusDot.className = 'status-dot disconnected';
+        statusText.textContent = '引擎未连接';
+        return false;
+      }
+    }
+
+    async function loadGraphData() {
+      try {
+        showLoading();
+        const response = await fetch(`${API_BASE}/api/graph`);
+        if (!response.ok) {
+          throw new Error('No graph data available');
+        }
+        graphData = await response.json();
+        hideLoading();
+        updateGraphPlaceholder();
+        return graphData;
+      } catch (e) {
+        hideLoading();
+        console.error('Failed to load graph data:', e);
+        return null;
+      }
+    }
+
+    async function loadCommunities() {
+      try {
+        const response = await fetch(`${API_BASE}/api/communities`);
+        const data = await response.json();
+        communities = data.communities || [];
+        renderCommunityList();
+        return communities;
+      } catch (e) {
+        console.error('Failed to load communities:', e);
+        return [];
+      }
+    }
+
+    async function refreshData() {
+      await checkEngineStatus();
+      await loadGraphData();
+      await loadCommunities();
+      if (graphData) {
+        renderGraph();
+      }
+    }
+
+    // ============================================
+    // UI Functions
+    // ============================================
+    function showLoading() {
+      document.getElementById('loadingOverlay').style.display = 'flex';
+    }
+
+    function hideLoading() {
+      document.getElementById('loadingOverlay').style.display = 'none';
+    }
+
+    function updateGraphPlaceholder() {
+      const placeholder = document.getElementById('graphPlaceholder');
+      if (graphData && (graphData.patients?.length > 0 || graphData.visits?.length > 0)) {
+        placeholder.style.display = 'none';
+      } else {
+        placeholder.style.display = 'flex';
+      }
+    }
+
+    function updateFilters() {
+      showPatients = document.getElementById('showPatients').checked;
+      showVisits = document.getElementById('showVisits').checked;
+      showSuspiciousOnly = document.getElementById('showSuspiciousOnly').checked;
+      minScore = parseFloat(document.getElementById('minScore').value) || 0;
+      patternFilter = document.getElementById('patternFilter').value;
+      renderCommunityList();
+      renderGraph();
+    }
+
+    function toggleFullscreen() {
+      const app = document.getElementById('app');
+      if (!document.fullscreenElement) {
+        app.requestFullscreen().catch(err => {
+          console.error('Fullscreen error:', err);
+        });
+      } else {
+        document.exitFullscreen();
+      }
+    }
+
+    function resetZoom() {
+      if (svg && zoom) {
+        svg.transition().duration(750).call(
+          zoom.transform,
+          d3.zoomIdentity
+        );
+      }
+    }
+
+    function zoomIn() {
+      if (svg && zoom) {
+        svg.transition().duration(300).call(zoom.scaleBy, 1.3);
+      }
+    }
+
+    function zoomOut() {
+      if (svg && zoom) {
+        svg.transition().duration(300).call(zoom.scaleBy, 0.7);
+      }
+    }
+
+    function toggleDarkMode() {
+      isDarkMode = !isDarkMode;
+      document.body.classList.toggle('light-mode', !isDarkMode);
+    }
+
+    async function exportPNG() {
+      const container = document.getElementById('graphContainer');
+      try {
+        // Dynamically load html2canvas
+        if (!window.html2canvas) {
+          const script = document.createElement('script');
+          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+          document.head.appendChild(script);
+          await new Promise((resolve, reject) => {
+            script.onload = resolve;
+            script.onerror = reject;
+            setTimeout(reject, 5000);
+          });
+        }
+
+        const canvas = await html2canvas(container, {
+          backgroundColor: isDarkMode ? '#0f1419' : '#f5f7fa',
+          scale: 2
+        });
+
+        const link = document.createElement('a');
+        link.download = `mpi-graph-${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+      } catch (e) {
+        console.error('Export failed:', e);
+        alert('导出失败，请重试');
+      }
+    }
+
+    function toggleTimeline() {
+      const panel = document.getElementById('timelinePanel');
+      if (panel.style.display === 'none') {
+        panel.style.display = 'flex';
+        renderTimeline();
+      } else {
+        panel.style.display = 'none';
+      }
+    }
+
+    function renderTimeline() {
+      if (!graphData || !selectedPatient) return;
+
+      const content = document.getElementById('timelineContent');
+      content.innerHTML = '';
+
+      const patient = graphData.patients?.find(p => p.id === selectedPatient.id);
+      if (!patient) return;
+
+      // Get all visits for this patient
+      const patientVisitIds = new Set();
+      (graphData.edges || []).forEach(e => {
+        if (e.source === patient.id || (e.source && e.source.id === patient.id)) {
+          patientVisitIds.add(e.target);
+        }
+      });
+
+      const visits = (graphData.visits || []).filter(v => patientVisitIds.has(v.id));
+      if (visits.length === 0) {
+        content.innerHTML = '<div style="color: var(--text-secondary); text-align: center; padding: 20px;">该患者暂无就诊记录</div>';
+        return;
+      }
+
+      // Sort by date
+      visits.sort((a, b) => new Date(a.visitDate || 0) - new Date(b.visitDate || 0));
+
+      // Create SVG timeline
+      const width = content.clientWidth;
+      const height = content.clientHeight - 60;
+      const margin = { top: 20, right: 40, bottom: 40, left: 40 };
+
+      if (width <= 0 || height <= 0) return;
+
+      const svg = d3.select(content)
+        .append('svg')
+        .attr('class', 'timeline-svg')
+        .attr('viewBox', `0 0 ${width} ${height + 60}`);
+
+      // Parse dates
+      const parseDate = d3.timeParse('%Y-%m-%d');
+      const formatDate = d3.timeFormat('%m/%d');
+      const formatFullDate = d3.timeFormat('%Y-%m-%d');
+
+      const dateExtent = d3.extent(visits, v => parseDate(v.visitDate));
+      if (!dateExtent[0] || !dateExtent[1]) {
+        content.innerHTML = '<div style="color: var(--text-secondary); text-align: center; padding: 20px;">就诊日期格式无效</div>';
+        return;
+      }
+
+      const x = d3.scaleTime()
+        .domain([d3.timeDay.offset(dateExtent[0], -1), d3.timeDay.offset(dateExtent[1], 1)])
+        .range([margin.left, width - margin.right]);
+
+      const y = d3.scaleLinear()
+        .domain([0, 1])
+        .range([height / 2 - 30, height / 2 + 30]);
+
+      // Draw axis
+      const xAxis = d3.axisBottom(x)
+        .ticks(5)
+        .tickFormat(d3.timeFormat('%Y-%m-%d'));
+
+      svg.append('g')
+        .attr('class', 'timeline-axis')
+        .attr('transform', `translate(0, ${height / 2 + 40})`)
+        .call(xAxis)
+        .selectAll('text')
+        .attr('transform', 'rotate(-45)')
+        .style('text-anchor', 'end');
+
+      // Draw center line
+      svg.append('line')
+        .attr('x1', margin.left)
+        .attr('x2', width - margin.right)
+        .attr('y1', height / 2)
+        .attr('y2', height / 2)
+        .attr('stroke', 'var(--border)')
+        .attr('stroke-width', 1);
+
+      // Draw visit dots
+      const deptColors = {
+        '内科': '#58a6ff',
+        '外科': '#3fb950',
+        '儿科': '#f0883e',
+        '妇产科': '#d29922',
+        '急诊': '#f85149',
+        '其他': '#8b949e'
+      };
+
+      visits.forEach((v, i) => {
+        const xPos = x(parseDate(v.visitDate));
+        const yPos = height / 2 + (i % 2 === 0 ? -20 : 20);
+        const color = deptColors[v.dept] || deptColors['其他'];
+
+        // Line connecting to center
+        svg.append('line')
+          .attr('class', 'timeline-visit-line')
+          .attr('x1', xPos)
+          .attr('x2', xPos)
+          .attr('y1', height / 2)
+          .attr('y2', yPos)
+          .attr('stroke', color);
+
+        // Visit dot
+        svg.append('circle')
+          .attr('class', 'timeline-visit-dot')
+          .attr('cx', xPos)
+          .attr('cy', yPos)
+          .attr('r', 6)
+          .attr('fill', color)
+          .on('mouseover', function(event) {
+            showTooltip(event, { type: 'visit', data: v });
+          })
+          .on('mouseout', hideTooltip);
+      });
+
+      // Legend
+      const legend = d3.select(content)
+        .append('div')
+        .attr('class', 'timeline-legend');
+
+      Object.entries(deptColors).forEach(([dept, color]) => {
+        legend.append('div')
+          .attr('class', 'timeline-legend-item')
+          .html(`<span class="timeline-legend-dot" style="background: ${color}"></span>${dept}`);
+      });
+    }
+
+    function toggleTimelineView(patientId) {
+      selectedPatient = { id: patientId };
+      toggleTimeline();
+    }
+
+    function showDetailPanel(patientId) {
+      if (!graphData) return;
+
+      const patient = graphData.patients?.find(p => p.id === patientId);
+      if (!patient) return;
+
+      selectedPatient = patient;
+
+      // Find which communities this patient belongs to
+      const patientCommunities = communities.filter(c =>
+        c.patientIds?.includes(patientId)
+      );
+
+      // Find patient's visits
+      const patientVisitIds = new Set();
+      (graphData.edges || []).forEach(e => {
+        if ((e.source === patientId || e.source?.id === patientId) && e.edgeType === 'visit') {
+          patientVisitIds.add(e.target);
+        }
+      });
+
+      const patientVisits = (graphData.visits || [])
+        .filter(v => patientVisitIds.has(v.id))
+        .sort((a, b) => new Date(a.visitDate || 0) - new Date(b.visitDate || 0));
+
+      // Find suspicious edges for this patient
+      const suspiciousEdges = (graphData.edges || []).filter(e => {
+        const sourceId = e.source?.id || e.source;
+        return (sourceId === patientId || e.target === patientId) && e.edgeType !== 'visit';
+      });
+
+      // Render detail panel
+      const panel = document.getElementById('detailPanel');
+      const content = document.getElementById('detailContent');
+
+      const score = patientCommunities.length > 0 ? Math.max(...patientCommunities.map(c => c.score || 0)) : 0;
+      const scoreClass = score >= 30 ? 'high' : score >= 15 ? 'medium' : 'low';
+
+      content.innerHTML = `
+        <div class="detail-section">
+          <div class="detail-section-title">基本信息</div>
+          <div class="detail-info-grid">
+            <div class="detail-info-item">
+              <span class="detail-info-label">患者ID</span>
+              <span class="detail-info-value">${patient.id || '-'}</span>
+            </div>
+            <div class="detail-info-item">
+              <span class="detail-info-label">姓名</span>
+              <span class="detail-info-value">${patient.name || '-'}</span>
+            </div>
+            <div class="detail-info-item">
+              <span class="detail-info-label">身份证</span>
+              <span class="detail-info-value">${patient.idCard || '-'}</span>
+            </div>
+            <div class="detail-info-item">
+              <span class="detail-info-label">就诊卡</span>
+              <span class="detail-info-value">${patient.visitCard || '-'}</span>
+            </div>
+            <div class="detail-info-item">
+              <span class="detail-info-label">地址</span>
+              <span class="detail-info-value">${patient.address || '-'}</span>
+            </div>
+            <div class="detail-info-item">
+              <span class="detail-info-label">电话</span>
+              <span class="detail-info-value">${patient.phone || '-'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">关联社区</div>
+          ${patientCommunities.length > 0 ? `
+            <div style="display: flex; flex-wrap: wrap;">
+              ${patientCommunities.map(c => {
+                const s = c.score || 0;
+                const cls = s >= 30 ? 'high' : s >= 15 ? 'medium' : 'low';
+                return `<span class="detail-community-badge ${cls}">社区${c.id} (${s.toFixed(1)})</span>`;
+              }).join('')}
+            </div>
+          ` : '<div style="color: var(--text-secondary); font-size: 12px;">无</div>'}
+        </div>
+
+        <div class="detail-section">
+          <div class="detail-section-title">统计摘要</div>
+          <div class="detail-stat-row">
+            <span class="detail-stat-label">就诊次数</span>
+            <span class="detail-stat-value">${patientVisits.length}</span>
+          </div>
+          <div class="detail-stat-row">
+            <span class="detail-stat-label">可疑边数</span>
+            <span class="detail-stat-value">${suspiciousEdges.length}</span>
+          </div>
+          <div class="detail-stat-row">
+            <span class="detail-stat-label">涉及科室</span>
+            <span class="detail-stat-value">${new Set(patientVisits.map(v => v.dept)).size}</span>
+          </div>
+          <div class="detail-stat-row">
+            <span class="detail-stat-label">首次就诊</span>
+            <span class="detail-stat-value">${patientVisits[0]?.visitDate || '-'}</span>
+          </div>
+          <div class="detail-stat-row">
+            <span class="detail-stat-label">最近就诊</span>
+            <span class="detail-stat-value">${patientVisits[patientVisits.length - 1]?.visitDate || '-'}</span>
+          </div>
+        </div>
+
+        ${suspiciousEdges.length > 0 ? `
+        <div class="detail-section">
+          <div class="detail-section-title">可疑边详情</div>
+          ${suspiciousEdges.map(e => {
+            const targetId = e.target;
+            const targetPatient = graphData.patients?.find(p => p.id === targetId);
+            const patternLabels = {
+              'shared_card': '共用就诊卡',
+              'same_id': '同身份证',
+              'high_risk_address': '高危地址'
+            };
+            return `
+              <div class="detail-visit-item">
+                <div class="detail-visit-header">
+                  <span class="detail-visit-id">${targetPatient?.name || targetId}</span>
+                  <span class="detail-visit-date">${patternLabels[e.pattern] || e.pattern}</span>
+                </div>
+                <div class="detail-visit-meta">ID: ${targetId}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        ` : ''}
+
+        ${patientVisits.length > 0 ? `
+        <div class="detail-section">
+          <div class="detail-section-title">就诊记录</div>
+          <div class="detail-visits-list">
+            ${patientVisits.slice(-10).reverse().map(v => `
+              <div class="detail-visit-item">
+                <div class="detail-visit-header">
+                  <span class="detail-visit-id">${v.id}</span>
+                  <span class="detail-visit-date">${v.visitDate || '-'}</span>
+                </div>
+                <div class="detail-visit-meta">${v.dept || '-'} · ${v.visitType || '-'}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        ` : ''}
+
+        <div class="detail-section">
+          <button class="action-btn" onclick="toggleTimelineView('${patientId}')" style="width: 100%;">
+            查看时间线
+          </button>
+        </div>
+      `;
+
+      panel.classList.add('visible');
+    }
+
+    function closeDetailPanel() {
+      const panel = document.getElementById('detailPanel');
+      panel.classList.remove('visible');
+      selectedPatient = null;
+    }
+
+    function renderCommunityList() {
+      const container = document.getElementById('communityList');
+
+      // Apply filters
+      let filteredCommunities = communities || [];
+      filteredCommunities = filteredCommunities.filter(c => (c.score || 0) >= minScore);
+
+      if (patternFilter) {
+        filteredCommunities = filteredCommunities.filter(c =>
+          c.patternTypes?.some(p => p.toLowerCase().includes(patternFilter.toLowerCase()))
+        );
+      }
+
+      if (filteredCommunities.length === 0) {
+        container.innerHTML = `
+          <div style="padding: 20px; text-align: center; color: var(--text-secondary); font-size: 12px;">
+            ${communities?.length > 0 ? '无符合筛选条件的社区' : '暂无可疑社区'}
+          </div>
+        `;
+        return;
+      }
+
+      // Sort by score
+      filteredCommunities.sort((a, b) => (b.score || 0) - (a.score || 0));
+
+      container.innerHTML = filteredCommunities.map(c => `
+        <div class="community-item ${c.id === activeCommunityId ? 'active' : ''}"
+             onclick="selectCommunity('${c.id}')">
+          <div class="community-item-header">
+            <span class="community-name">社区 ${c.id}</span>
+            <span class="community-score">${(c.score || 0).toFixed(1)}</span>
+          </div>
+          <div class="community-meta">
+            ${c.patientIds?.length || 0} 患者 · ${c.visitIds?.length || 0} 就诊
+          </div>
+          ${c.patternTypes?.length ? `
+            <div class="pattern-tags">
+              ${c.patternTypes.map(p => `<span class="pattern-tag ${getPatternClass(p)}">${p}</span>`).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `).join('');
+    }
+
+    function getPatternClass(pattern) {
+      if (pattern.includes('就诊卡')) return 'card';
+      if (pattern.includes('身份证')) return 'id';
+      if (pattern.includes('地址')) return 'address';
+      return '';
+    }
+
+    function selectCommunity(communityId) {
+      activeCommunityId = activeCommunityId === communityId ? null : communityId;
+      renderCommunityList();
+      renderGraph();
+    }
+
+    // ============================================
+    // D3.js Graph Rendering
+    // ============================================
+    function initSVG() {
+      const container = document.getElementById('graphContainer');
+      width = container.clientWidth;
+      height = container.clientHeight;
+
+      svg = d3.select('#graph-canvas')
+        .attr('width', width)
+        .attr('height', height);
+
+      // Clear previous content
+      svg.selectAll('*').remove();
+
+      // Define arrow markers for edges
+      svg.append('defs').append('marker')
+        .attr('id', 'arrowhead')
+        .attr('viewBox', '-0 -5 10 10')
+        .attr('refX', 20)
+        .attr('refY', 0)
+        .attr('orient', 'auto')
+        .attr('markerWidth', 6)
+        .attr('markerHeight', 6)
+        .append('path')
+        .attr('d', 'M 0,-5 L 10,0 L 0,5')
+        .attr('fill', 'var(--edge-normal)');
+
+      g = svg.append('g');
+
+      // Setup zoom
+      zoom = d3.zoom()
+        .scaleExtent([0.1, 4])
+        .on('zoom', (event) => {
+          g.attr('transform', event.transform);
+        });
+
+      svg.call(zoom);
+
+      // Setup resize handler
+      window.addEventListener('resize', () => {
+        const newWidth = container.clientWidth;
+        const newHeight = container.clientHeight;
+        svg.attr('width', newWidth).attr('height', newHeight);
+        width = newWidth;
+        height = newHeight;
+        if (graphData) renderGraph();
+      });
+    }
+
+    function renderGraph() {
+      if (!graphData || !g) return;
+
+      const container = document.getElementById('graphContainer');
+      width = container.clientWidth;
+      height = container.clientHeight;
+
+      // Clear and reinitialize
+      g.selectAll('*').remove();
+      if (simulation) simulation.stop();
+
+      // Prepare nodes and edges
+      let nodes = [];
+      let links = [];
+
+      // Filter by community if active
+      let filteredPatients = graphData.patients || [];
+      let filteredVisits = graphData.visits || [];
+      let filteredEdges = (graphData.edges || []).filter(e => e.edgeType === 'visit');
+
+      if (activeCommunityId) {
+        const community = communities.find(c => c.id === activeCommunityId);
+        if (community) {
+          const patientIds = new Set(community.patientIds || []);
+          const visitIds = new Set(community.visitIds || []);
+          filteredPatients = filteredPatients.filter(p => patientIds.has(p.id));
+          filteredVisits = filteredVisits.filter(v => visitIds.has(v.id));
+          filteredEdges = filteredEdges.filter(e => patientIds.has(e.source) && visitIds.has(e.target));
+        }
+      }
+
+      // Apply visibility filters
+      if (!showPatients) {
+        filteredVisits = [];
+        filteredEdges = [];
+      }
+      if (!showVisits) {
+        filteredPatients = [];
+        filteredEdges = [];
+      }
+
+      // Build nodes
+      const patientNodes = filteredPatients.map(p => ({
+        id: p.id,
+        type: 'patient',
+        name: p.name || p.id,
+        data: p
+      }));
+
+      const visitNodes = filteredVisits.map(v => ({
+        id: v.id,
+        type: 'visit',
+        name: v.id,
+        data: v
+      }));
+
+      nodes = [...patientNodes, ...visitNodes];
+
+      // Build links
+      links = filteredEdges.map(e => ({
+        source: e.source,
+        target: e.target,
+        weight: e.weight || 1,
+        edgeType: e.edgeType || 'visit',
+        pattern: e.pattern || 'normal'
+      }));
+
+      // Update stats
+      document.getElementById('statPatients').textContent = (graphData.patients || []).length;
+      document.getElementById('statVisits').textContent = (graphData.visits || []).length;
+      document.getElementById('statEdges').textContent = (graphData.edges || []).length;
+      document.getElementById('statCommunities').textContent = communities.length;
+      const suspiciousEdges = (graphData.edges || []).filter(e => e.edgeType !== 'visit').length;
+      document.getElementById('statSuspiciousEdges').textContent = suspiciousEdges;
+
+      if (nodes.length === 0) {
+        updateGraphPlaceholder();
+        return;
+      }
+
+      updateGraphPlaceholder();
+
+      // Create force simulation
+      simulation = d3.forceSimulation(nodes)
+        .force('link', d3.forceLink(links).id(d => d.id).distance(80))
+        .force('charge', d3.forceManyBody().strength(-200))
+        .force('center', d3.forceCenter(width / 2, height / 2))
+        .force('collision', d3.forceCollide().radius(25));
+
+      // Draw links
+      const link = g.append('g')
+        .attr('class', 'links')
+        .selectAll('line')
+        .data(links)
+        .enter()
+        .append('line')
+        .attr('class', d => {
+          if (d.pattern === 'shared_card') return 'edge-suspicious-card';
+          if (d.pattern === 'same_id') return 'edge-suspicious-id';
+          if (d.pattern === 'high_risk_address') return 'edge-suspicious-address';
+          return 'edge-normal';
+        })
+        .attr('stroke-opacity', 0.6);
+
+      // Draw nodes
+      const node = g.append('g')
+        .attr('class', 'nodes')
+        .selectAll('g')
+        .data(nodes)
+        .enter()
+        .append('g')
+        .attr('class', 'node')
+        .call(d3.drag()
+          .on('start', dragstarted)
+          .on('drag', dragged)
+          .on('end', dragended));
+
+      // Node circles
+      node.append('circle')
+        .attr('r', d => d.type === 'patient' ? 12 : 8)
+        .attr('class', d => d.type === 'patient' ? 'node-patient' : 'node-visit')
+        .style('cursor', 'pointer');
+
+      // Node labels (only for patients, show first char of name)
+      node.filter(d => d.type === 'patient')
+        .append('text')
+        .attr('class', 'node-label')
+        .attr('dy', 4)
+        .text(d => d.name.charAt(0));
+
+      // Hover events
+      node.on('mouseover', (event, d) => showTooltip(event, d))
+        .on('mouseout', hideTooltip)
+        .on('mousemove', (event) => moveTooltip(event))
+        .on('click', (event, d) => {
+          if (d.type === 'patient') {
+            showDetailPanel(d.id);
+          }
+        });
+
+      // Simulation tick
+      simulation.on('tick', () => {
+        link
+          .attr('x1', d => d.source.x)
+          .attr('y1', d => d.source.y)
+          .attr('x2', d => d.target.x)
+          .attr('y2', d => d.target.y);
+
+        node.attr('transform', d => `translate(${d.x},${d.y})`);
+      });
+
+      // Drag functions
+      function dragstarted(event, d) {
+        if (!event.active) simulation.alphaTarget(0.3).restart();
+        d.fx = d.x;
+        d.fy = d.y;
+      }
+
+      function dragged(event, d) {
+        d.fx = event.x;
+        d.fy = event.y;
+      }
+
+      function dragended(event, d) {
+        if (!event.active) simulation.alphaTarget(0);
+        d.fx = null;
+        d.fy = null;
+      }
+    }
+
+    // ============================================
+    // Tooltip Functions
+    // ============================================
+    function showTooltip(event, d) {
+      const tooltip = document.getElementById('tooltip');
+      let content = '';
+
+      if (d.type === 'patient') {
+        const p = d.data;
+        content = `
+          <div class="tooltip-title">患者信息</div>
+          <div class="tooltip-row"><span class="tooltip-label">ID</span><span class="tooltip-value">${p.id || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">姓名</span><span class="tooltip-value">${p.name || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">身份证</span><span class="tooltip-value">${p.idCard || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">就诊卡</span><span class="tooltip-value">${p.visitCard || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">地址</span><span class="tooltip-value">${p.address || '-'}</span></div>
+        `;
+      } else {
+        const v = d.data;
+        content = `
+          <div class="tooltip-title">就诊记录</div>
+          <div class="tooltip-row"><span class="tooltip-label">ID</span><span class="tooltip-value">${v.id || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">科室</span><span class="tooltip-value">${v.dept || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">日期</span><span class="tooltip-value">${v.visitDate || '-'}</span></div>
+          <div class="tooltip-row"><span class="tooltip-label">类型</span><span class="tooltip-value">${v.visitType || '-'}</span></div>
+        `;
+      }
+
+      tooltip.innerHTML = content;
+      tooltip.classList.add('visible');
+      moveTooltip(event);
+    }
+
+    function moveTooltip(event) {
+      const tooltip = document.getElementById('tooltip');
+      const container = document.getElementById('graphContainer');
+      const rect = container.getBoundingClientRect();
+
+      let x = event.clientX - rect.left + 15;
+      let y = event.clientY - rect.top + 15;
+
+      // Keep tooltip within bounds
+      if (x + tooltip.offsetWidth > rect.width) {
+        x = event.clientX - rect.left - tooltip.offsetWidth - 15;
+      }
+      if (y + tooltip.offsetHeight > rect.height) {
+        y = event.clientY - rect.top - tooltip.offsetHeight - 15;
+      }
+
+      tooltip.style.left = x + 'px';
+      tooltip.style.top = y + 'px';
+    }
+
+    function hideTooltip() {
+      document.getElementById('tooltip').classList.remove('visible');
+    }
+
+    // ============================================
+    // Initialization
+    // ============================================
+    async function init() {
+      initSVG();
+      await checkEngineStatus();
+      const data = await loadGraphData();
+      await loadCommunities();
+      if (data) {
+        renderGraph();
+      }
+    }
+
+    // Start
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

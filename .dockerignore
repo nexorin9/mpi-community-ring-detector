@@ -1,0 +1,77 @@
+# Git
+.git
+.gitignore
+
+# Build artifacts
+build/
+dist/
+*.exe
+*.dll
+*.so
+*.dylib
+
+# Node modules (will be installed in Docker)
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+venv/
+.venv/
+env/
+.env
+
+# Testing & Coverage
+.coverage
+.pytest_cache/
+htmlcov/
+cover/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Logs & Temporary files
+logs/
+*.log
+*.tmp
+*.temp
+*.cache
+
+# Data (mounted as volume in Docker)
+data/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Documentation source files (not needed in image)
+*.md
+!README.md
+
+# Round metadata (not needed in project)
+round/
+memory/
+score.json
+task.json
+progress.txt
+ideas.md
+research.md
+discoveries.md
+
+# Development files
+start.sh
+start.bat
+start.py
+
+# CI/CD
+.github/
+.gitlab-ci.yml
+.travis.yml
+Jenkinsfile

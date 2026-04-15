@@ -1,0 +1,57 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Python
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+mpi_ring.egg-info/
+dist/
+build/
+*.egg
+
+# Testing
+.pytest_cache/
+.coverage
+coverage/
+
+# Go
+go.sum
+*.test
+mpi-ring-detect
+
+# Node
+node_modules/
+dist/
+build/
+*.log
+
+# Project specific
+logs/
+output/
+data/*.csv
+data/*.json
+!data/samples/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Score (round metadata)
+score.json
+
+# Temporary
+*.tmp
+*.temp
+*.zip

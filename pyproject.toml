@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mpi-ring"
+version = "1.0.0"
+description = "患者身份串线社区检测系统 - 检测患者身份串线可疑社区"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "pandas>=1.5.0",
+    "scipy>=1.10.0",
+    "click>=8.1.0",
+    "rich>=13.0.0",
+    "pyyaml>=6.0",
+    "requests>=2.28.0",
+]
+
+[project.scripts]
+mpi-ring = "mpi_ring.cli:cli"
+
+[project.urls]
+Homepage = "https://github.com/your-repo/mpi-community-ring-detector"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mpi_ring*"]
+exclude = ["src*"]

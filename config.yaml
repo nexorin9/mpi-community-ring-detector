@@ -1,0 +1,56 @@
+# MPI Ring Detector Configuration
+# 患者身份串线社区检测系统配置文件
+
+# 异常评分阈值配置
+detection:
+  # 异常评分阈值，默认 10.0
+  # 评分高于此值的社区将被标记为高危
+  threshold: 10.0
+
+  # 异常评分权重配置
+  weights:
+    # 高危边（共用就诊卡、同身份证）权重
+    high_risk_edge: 10.0
+    # 就诊重合度权重
+    visit_overlap: 5.0
+    # 地址重合度权重
+    address_overlap: 3.0
+
+# 社区检测参数配置
+community:
+  # Louvain 算法的分辨率参数
+  # 较高值 -> 较小的社区，较低值 -> 较大的社区
+  resolution: 1.0
+  # 并行检测的 worker 数量（0 = 自动根据 CPU 核心数）
+  num_workers: 0
+  # 是否启用增量更新（对于超大规模图）
+  incremental: false
+
+# Blast Radius 影响范围量化配置
+blast_radius:
+  # 单次就诊平均计费金额（用于模拟）
+  avg_billing_per_visit: 800.0
+  # 单个患者平均计费金额（用于模拟）
+  avg_billing_per_patient: 500.0
+
+# API 服务器配置
+api:
+  # 默认监听地址
+  address: ":8080"
+  # 请求超时时间（秒）
+  timeout: 30
+
+# 性能优化配置
+performance:
+  # 最大患者数量限制（0 = 无限制）
+  # 用于大数据集采样，避免内存溢出
+  max_patients: 0
+  # 启用 CPU profiling（仅在调试时启用）
+  enable_profiling: false
+  # 内存优化级别：none, basic, aggressive
+  memory_optimization: "basic"
+
+# 日志配置
+logging:
+  # 日志级别：debug, info, warn, error
+  level: "info"

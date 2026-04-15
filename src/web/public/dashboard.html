@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MPI 患者串线检测 - Dashboard</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+</head>
+<body>
+  <div class="app-container" id="app">
+    <!-- Header -->
+    <header class="app-header">
+      <h1 class="app-title">MPI 患者串线检测 - 数据看板</h1>
+      <div class="header-controls">
+        <div class="engine-status">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">检测引擎</span>
+        </div>
+        <select id="timeRange" class="time-select" onchange="loadData()">
+          <option value="all">全部时间</option>
+          <option value="7d">最近7天</option>
+          <option value="30d">最近30天</option>
+          <option value="90d">最近90天</option>
+        </select>
+        <button class="control-btn" onclick="loadData()" title="刷新数据">↻</button>
+        <button class="control-btn" onclick="toggleDarkMode()" title="切换模式">◐</button>
+        <button class="control-btn" onclick="goToGraphView()" title="图视图">◉</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <div class="dashboard-content">
+      <!-- Stats Cards Row -->
+      <div class="stats-cards" id="statsCards">
+        <div class="stat-card">
+          <div class="stat-card-icon patient-icon">👤</div>
+          <div class="stat-card-content">
+            <div class="stat-card-value" id="totalPatients">-</div>
+            <div class="stat-card-label">总患者数</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-icon visit-icon">📋</div>
+          <div class="stat-card-content">
+            <div class="stat-card-value" id="totalVisits">-</div>
+            <div class="stat-card-label">总就诊数</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-card-icon community-icon">👥</div>
+          <div class="stat-card-content">
+            <div class="stat-card-value" id="totalCommunities">-</div>
+            <div class="stat-card-label">检测社区数</div>
+          </div>
+        </div>
+        <div class="stat-card warning">
+          <div class="stat-card-icon alert-icon">⚠️</div>
+          <div class="stat-card-content">
+            <div class="stat-card-value" id="suspiciousCommunities">-</div>
+            <div class="stat-card-label">异常社区数</div>
+          </div>
+        </div>
+        <div class="stat-card danger">
+          <div class="stat-card-icon edge-icon">🔗</div>
+          <div class="stat-card-content">
+            <div class="stat-card-value" id="suspiciousEdges">-</div>
+            <div class="stat-card-label">可疑边总数</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="charts-row">
+        <!-- Impact Range Bar Chart -->
+        <div class="chart-panel">
+          <div class="chart-panel-header">
+            <h2 class="chart-panel-title">各社区影响范围</h2>
+            <div class="chart-controls">
+              <button class="chart-tab active" onclick="setChartMode('patients')">按患者数</button>
+              <button class="chart-tab" onclick="setChartMode('visits')">按就诊数</button>
+            </div>
+          </div>
+          <div class="chart-container" id="impactChart"></div>
+        </div>
+
+        <!-- Pattern Distribution -->
+        <div class="chart-panel small">
+          <div class="chart-panel-header">
+            <h2 class="chart-panel-title">异常模式分布</h2>
+          </div>
+          <div class="chart-container" id="patternChart"></div>
+          <div class="pattern-legend" id="patternLegend"></div>
+        </div>
+      </div>
+
+      <!-- Community Ranking Table -->
+      <div class="table-panel">
+        <div class="table-panel-header">
+          <h2 class="chart-panel-title">可疑社区排名</h2>
+          <div class="table-controls">
+            <input type="text" id="searchInput" class="search-input" placeholder="搜索社区ID或模式..." oninput="filterTable()">
+            <select id="sortSelect" class="sort-select" onchange="sortTable()">
+              <option value="score">按评分排序</option>
+              <option value="patients">按患者数</option>
+              <option value="visits">按就诊数</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="data-table" id="communityTable">
+            <thead>
+              <tr>
+                <th>排名</th>
+                <th>社区ID</th>
+                <th>异常评分</th>
+                <th>患者数</th>
+                <th>就诊数</th>
+                <th>异常模式</th>
+                <th>影响范围</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="communityTableBody">
+              <tr>
+                <td colspan="8" class="empty-state">暂无数据，请先上传图数据</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div class="loading-overlay" id="loadingOverlay" style="display: none;">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">加载中...</div>
+    </div>
+  </div>
+
+  <style>
+    /* Dashboard specific styles */
+    .dashboard-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Stats Cards */
+    .stats-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+    }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      transition: all 0.2s ease;
+    }
+
+    .stat-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .stat-card.warning {
+      border-color: rgba(210, 153, 34, 0.3);
+      background: linear-gradient(135deg, var(--bg-card) 0%, rgba(210, 153, 34, 0.1) 100%);
+    }
+
+    .stat-card.danger {
+      border-color: rgba(248, 81, 73, 0.3);
+      background: linear-gradient(135deg, var(--bg-card) 0%, rgba(248, 81, 73, 0.1) 100%);
+    }
+
+    .stat-card-icon {
+      font-size: 32px;
+      width: 56px;
+      height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: var(--bg-secondary);
+    }
+
+    .stat-card-content {
+      flex: 1;
+    }
+
+    .stat-card-value {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+
+    .stat-card-label {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    /* Charts Row */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 1200px) {
+      .charts-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .chart-panel.small {
+      min-width: 300px;
+    }
+
+    .chart-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .chart-panel-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .chart-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .chart-tab {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chart-tab:hover {
+      background: var(--bg-secondary);
+    }
+
+    .chart-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    .chart-container {
+      height: 280px;
+      position: relative;
+    }
+
+    /* Pattern Legend */
+    .pattern-legend {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .pattern-legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+
+    .pattern-legend-color {
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+    }
+
+    /* Table Panel */
+    .table-panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .table-panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .table-controls {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .search-input {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      width: 200px;
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .sort-select {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .table-container {
+      overflow-x: auto;
+    }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .data-table th {
+      text-align: left;
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .data-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-primary);
+    }
+
+    .data-table tbody tr:hover {
+      background: var(--bg-secondary);
+    }
+
+    .data-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .rank-cell {
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .rank-cell.top-3 {
+      color: var(--accent);
+    }
+
+    .score-cell {
+      font-weight: 600;
+    }
+
+    .score-cell.high {
+      color: var(--edge-suspicious-card);
+    }
+
+    .score-cell.medium {
+      color: var(--edge-suspicious-id);
+    }
+
+    .score-cell.low {
+      color: var(--edge-suspicious-address);
+    }
+
+    .action-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--accent);
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .action-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--text-secondary);
+      padding: 40px !important;
+    }
+
+    /* Time Select */
+    .time-select {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-secondary);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Bar chart styles */
+    .bar {
+      transition: opacity 0.15s ease;
+    }
+
+    .bar:hover {
+      opacity: 0.8;
+    }
+
+    .bar-label {
+      font-size: 11px;
+      fill: var(--text-secondary);
+    }
+
+    .bar-value {
+      font-size: 12px;
+      font-weight: 600;
+      fill: var(--text-primary);
+    }
+
+    .axis-label {
+      font-size: 11px;
+      fill: var(--text-secondary);
+    }
+
+    /* Pie chart styles */
+    .pie-label {
+      font-size: 11px;
+      fill: var(--text-primary);
+      font-weight: 500;
+    }
+
+    /* Light mode overrides */
+    body.light-mode {
+      --bg-primary: #f5f7fa;
+      --bg-secondary: #ffffff;
+      --bg-card: #ffffff;
+      --text-primary: #1a2332;
+      --text-secondary: #6b7280;
+      --border: #e5e7eb;
+    }
+  </style>
+
+  <script>
+    // ============================================
+    // State
+    // ============================================
+    let graphData = null;
+    let communities = [];
+    let isDarkMode = true;
+    let chartMode = 'patients'; // 'patients' or 'visits'
+
+    const API_BASE = window.location.origin;
+
+    // ============================================
+    // API Functions
+    // ============================================
+    async function checkEngineStatus() {
+      try {
+        const response = await fetch(`${API_BASE}/api/engine/status`);
+        const data = await response.json();
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+
+        if (data.connected) {
+          statusDot.className = 'status-dot connected';
+          statusText.textContent = '引擎已连接';
+        } else {
+          statusDot.className = 'status-dot disconnected';
+          statusText.textContent = '引擎未连接';
+        }
+        return data.connected;
+      } catch (e) {
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        statusDot.className = 'status-dot disconnected';
+        statusText.textContent = '引擎未连接';
+        return false;
+      }
+    }
+
+    async function loadGraphData() {
+      try {
+        showLoading();
+        const response = await fetch(`${API_BASE}/api/graph`);
+        if (!response.ok) {
+          throw new Error('No graph data available');
+        }
+        graphData = await response.json();
+        hideLoading();
+        return graphData;
+      } catch (e) {
+        hideLoading();
+        console.error('Failed to load graph data:', e);
+        return null;
+      }
+    }
+
+    async function loadCommunities() {
+      try {
+        const response = await fetch(`${API_BASE}/api/communities`);
+        const data = await response.json();
+        communities = data.communities || [];
+        return communities;
+      } catch (e) {
+        console.error('Failed to load communities:', e);
+        return [];
+      }
+    }
+
+    async function loadData() {
+      await checkEngineStatus();
+      await loadGraphData();
+      await loadCommunities();
+      updateStatsCards();
+      renderImpactChart();
+      renderPatternChart();
+      renderCommunityTable();
+    }
+
+    // ============================================
+    // UI Functions
+    // ============================================
+    function showLoading() {
+      document.getElementById('loadingOverlay').style.display = 'flex';
+    }
+
+    function hideLoading() {
+      document.getElementById('loadingOverlay').style.display = 'none';
+    }
+
+    function toggleDarkMode() {
+      isDarkMode = !isDarkMode;
+      document.body.classList.toggle('light-mode', !isDarkMode);
+      // Re-render charts with new colors
+      renderImpactChart();
+      renderPatternChart();
+    }
+
+    function goToGraphView() {
+      window.location.href = '/index.html';
+    }
+
+    function setChartMode(mode) {
+      chartMode = mode;
+      // Update tab UI
+      document.querySelectorAll('.chart-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.textContent.includes(mode === 'patients' ? '患者数' : '就诊数'));
+      });
+      renderImpactChart();
+    }
+
+    // ============================================
+    // Stats Cards
+    // ============================================
+    function updateStatsCards() {
+      const patients = graphData?.patients?.length || 0;
+      const visits = graphData?.visits?.length || 0;
+      const edges = graphData?.edges?.length || 0;
+      const suspiciousEdges = (graphData?.edges || []).filter(e => e.edgeType !== 'visit').length;
+
+      document.getElementById('totalPatients').textContent = patients;
+      document.getElementById('totalVisits').textContent = visits;
+      document.getElementById('totalCommunities').textContent = communities.length;
+
+      // Suspicious communities (those with score > threshold)
+      const suspiciousComm = communities.filter(c => (c.score || 0) > 10).length;
+      document.getElementById('suspiciousCommunities').textContent = suspiciousComm;
+      document.getElementById('suspiciousEdges').textContent = suspiciousEdges;
+    }
+
+    // ============================================
+    // Impact Chart (Bar Chart)
+    // ============================================
+    function renderImpactChart() {
+      const container = document.getElementById('impactChart');
+      container.innerHTML = '';
+
+      if (!communities || communities.length === 0) {
+        container.innerHTML = '<div class="empty-state">暂无社区数据</div>';
+        return;
+      }
+
+      // Sort communities by score and take top 10
+      const sortedCommunities = [...communities]
+        .sort((a, b) => (b.score || 0) - (a.score || 0))
+        .slice(0, 10);
+
+      const margin = { top: 20, right: 30, bottom: 60, left: 60 };
+      const width = container.clientWidth - margin.left - margin.right;
+      const height = container.clientHeight - margin.top - margin.bottom;
+
+      if (width <= 0 || height <= 0) return;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width + margin.left + margin.right)
+        .attr('height', height + margin.top + margin.bottom)
+        .append('g')
+        .attr('transform', `translate(${margin.left},${margin.top})`);
+
+      // Prepare data
+      const data = sortedCommunities.map((c, i) => ({
+        id: c.id,
+        value: chartMode === 'patients' ? (c.patientIds?.length || 0) : (c.visitIds?.length || 0),
+        score: c.score || 0
+      }));
+
+      // X scale
+      const x = d3.scaleBand()
+        .domain(data.map(d => d.id))
+        .range([0, width])
+        .padding(0.3);
+
+      // Y scale
+      const maxValue = d3.max(data, d => d.value) || 10;
+      const y = d3.scaleLinear()
+        .domain([0, maxValue * 1.1])
+        .range([height, 0]);
+
+      // Color scale based on score
+      const colorScale = d3.scaleLinear()
+        .domain([0, 20, 50])
+        .range(['#3fb950', '#d29922', '#f85149']);
+
+      // X axis
+      svg.append('g')
+        .attr('transform', `translate(0,${height})`)
+        .call(d3.axisBottom(x))
+        .selectAll('text')
+        .attr('class', 'axis-label')
+        .attr('transform', 'rotate(-45)')
+        .style('text-anchor', 'end');
+
+      // Y axis
+      svg.append('g')
+        .call(d3.axisLeft(y).ticks(5))
+        .selectAll('text')
+        .attr('class', 'axis-label');
+
+      // Y axis label
+      svg.append('text')
+        .attr('class', 'axis-label')
+        .attr('transform', 'rotate(-90)')
+        .attr('y', -45)
+        .attr('x', -height / 2)
+        .attr('text-anchor', 'middle')
+        .text(chartMode === 'patients' ? '患者数' : '就诊数');
+
+      // Bars
+      svg.selectAll('.bar')
+        .data(data)
+        .enter()
+        .append('rect')
+        .attr('class', 'bar')
+        .attr('x', d => x(d.id))
+        .attr('y', d => y(d.value))
+        .attr('width', x.bandwidth())
+        .attr('height', d => height - y(d.value))
+        .attr('fill', d => colorScale(d.score))
+        .attr('rx', 4)
+        .on('mouseover', function(event, d) {
+          d3.select(this).attr('opacity', 0.8);
+        })
+        .on('mouseout', function() {
+          d3.select(this).attr('opacity', 1);
+        });
+
+      // Value labels on bars
+      svg.selectAll('.bar-label')
+        .data(data)
+        .enter()
+        .append('text')
+        .attr('class', 'bar-value')
+        .attr('x', d => x(d.id) + x.bandwidth() / 2)
+        .attr('y', d => y(d.value) - 5)
+        .attr('text-anchor', 'middle')
+        .text(d => d.value);
+    }
+
+    // ============================================
+    // Pattern Distribution (Pie Chart)
+    // ============================================
+    function renderPatternChart() {
+      const container = document.getElementById('patternChart');
+      const legendContainer = document.getElementById('patternLegend');
+      container.innerHTML = '';
+      legendContainer.innerHTML = '';
+
+      if (!communities || communities.length === 0) {
+        container.innerHTML = '<div class="empty-state">暂无数据</div>';
+        return;
+      }
+
+      // Count pattern types
+      const patternCounts = {};
+      communities.forEach(c => {
+        (c.patternTypes || []).forEach(p => {
+          patternCounts[p] = (patternCounts[p] || 0) + 1;
+        });
+      });
+
+      const patternData = Object.entries(patternCounts).map(([name, value]) => ({
+        name,
+        value
+      }));
+
+      if (patternData.length === 0) {
+        container.innerHTML = '<div class="empty-state">暂无异常模式</div>';
+        return;
+      }
+
+      const colors = {
+        '共用就诊卡': '#f85149',
+        '同身份证': '#f0883e',
+        '高危地址': '#d29922'
+      };
+
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const radius = Math.min(width, height) / 2 - 20;
+
+      if (radius <= 0) return;
+
+      const svg = d3.select(container)
+        .append('svg')
+        .attr('width', width)
+        .attr('height', height)
+        .append('g')
+        .attr('transform', `translate(${width / 2},${height / 2})`);
+
+      const pie = d3.pie()
+        .value(d => d.value)
+        .sort(null);
+
+      const arc = d3.arc()
+        .innerRadius(radius * 0.5)
+        .outerRadius(radius);
+
+      const arcs = svg.selectAll('arc')
+        .data(pie(patternData))
+        .enter()
+        .append('g');
+
+      arcs.append('path')
+        .attr('d', arc)
+        .attr('fill', d => colors[d.data.name] || '#8b949e')
+        .attr('stroke', 'var(--bg-card)')
+        .attr('stroke-width', 2);
+
+      // Labels
+      arcs.append('text')
+        .attr('class', 'pie-label')
+        .attr('transform', d => `translate(${arc.centroid(d)})`)
+        .attr('text-anchor', 'middle')
+        .text(d => d.data.value > 0 ? d.data.name.substring(0, 2) : '');
+
+      // Legend
+      patternData.forEach(d => {
+        const item = document.createElement('div');
+        item.className = 'pattern-legend-item';
+        item.innerHTML = `
+          <span class="pattern-legend-color" style="background: ${colors[d.name] || '#8b949e'}"></span>
+          <span>${d.name}: ${d.value}</span>
+        `;
+        legendContainer.appendChild(item);
+      });
+    }
+
+    // ============================================
+    // Community Table
+    // ============================================
+    let currentSort = 'score';
+    let currentSearch = '';
+
+    function renderCommunityTable() {
+      const tbody = document.getElementById('communityTableBody');
+
+      if (!communities || communities.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">暂无社区数据</td></tr>';
+        return;
+      }
+
+      // Filter
+      let filtered = communities;
+      if (currentSearch) {
+        const search = currentSearch.toLowerCase();
+        filtered = filtered.filter(c =>
+          (c.id && c.id.toString().toLowerCase().includes(search)) ||
+          (c.patternTypes && c.patternTypes.some(p => p.toLowerCase().includes(search)))
+        );
+      }
+
+      // Sort
+      filtered = [...filtered].sort((a, b) => {
+        if (currentSort === 'score') return (b.score || 0) - (a.score || 0);
+        if (currentSort === 'patients') return (b.patientIds?.length || 0) - (a.patientIds?.length || 0);
+        if (currentSort === 'visits') return (b.visitIds?.length || 0) - (a.visitIds?.length || 0);
+        return 0;
+      });
+
+      // Render rows
+      tbody.innerHTML = filtered.map((c, index) => {
+        const score = c.score || 0;
+        const scoreClass = score >= 30 ? 'high' : score >= 15 ? 'medium' : 'low';
+        const rankClass = index < 3 ? 'top-3' : '';
+        const patterns = c.patternTypes || [];
+        const impact = `患者${c.patientIds?.length || 0}人 就诊${c.visitIds?.length || 0}次`;
+
+        return `
+          <tr>
+            <td class="rank-cell ${rankClass}">${index + 1}</td>
+            <td>${c.id || '-'}</td>
+            <td class="score-cell ${scoreClass}">${score.toFixed(1)}</td>
+            <td>${c.patientIds?.length || 0}</td>
+            <td>${c.visitIds?.length || 0}</td>
+            <td>${patterns.map(p => `<span class="pattern-tag ${getPatternClass(p)}">${p}</span>`).join(' ')}</td>
+            <td>${impact}</td>
+            <td><button class="action-btn" onclick="viewCommunity('${c.id}')">查看详情</button></td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function getPatternClass(pattern) {
+      if (pattern.includes('就诊卡')) return 'card';
+      if (pattern.includes('身份证')) return 'id';
+      if (pattern.includes('地址')) return 'address';
+      return '';
+    }
+
+    function filterTable() {
+      currentSearch = document.getElementById('searchInput').value;
+      renderCommunityTable();
+    }
+
+    function sortTable() {
+      currentSort = document.getElementById('sortSelect').value;
+      renderCommunityTable();
+    }
+
+    function viewCommunity(communityId) {
+      // Navigate to graph view with this community selected
+      window.location.href = `/index.html?community=${communityId}`;
+    }
+
+    // ============================================
+    // Initialization
+    // ============================================
+    async function init() {
+      await loadData();
+
+      // Handle window resize
+      window.addEventListener('resize', () => {
+        renderImpactChart();
+        renderPatternChart();
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>

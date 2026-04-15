@@ -1,0 +1,96 @@
+# 医院数据字段映射配置文件
+# 用于适配不同 HIS 系统导出的数据字段名差异
+
+# 患者主索引字段映射
+# 键为标准字段名，值为源数据中的实际字段名
+patient_mapping:
+  # 标准字段 -> HIS-A 系统字段
+  patient_id: "PID"
+  name: "PATIENT_NAME"
+  id_card: "IDCARD_NO"
+  visit_card: "CARD_NO"
+  address: "HOME_ADDR"
+  phone: "CONTACT_TEL"
+  birth_date: "BIRTHDAY"
+  gender: "SEX"
+
+# 就诊记录字段映射
+visit_mapping:
+  # 标准字段 -> HIS-A 系统字段
+  visit_id: "VISIT_SN"
+  patient_id: "PATIENT_PID"
+  visit_date: "VISIT_DATE"
+  dept: "DEPT_NAME"
+  visit_type: "VISIT_TYPE"
+
+# ===========================================
+# 常见 HIS 系统字段映射参考
+# ===========================================
+
+# HIS-A 系统（如东软、东华等）
+# patient_mapping:
+#   patient_id: "PID"
+#   name: "PATIENT_NAME"
+#   id_card: "IDCARD_NO"
+#   visit_card: "CARD_NO"
+#   address: "HOME_ADDR"
+#   phone: "CONTACT_TEL"
+#   birth_date: "BIRTHDAY"
+#   gender: "SEX"
+# visit_mapping:
+#   visit_id: "VISIT_SN"
+#   patient_id: "PATIENT_PID"
+#   visit_date: "VISIT_DATE"
+#   dept: "DEPT_NAME"
+#   visit_type: "VISIT_TYPE"
+
+# HIS-B 系统（如嘉禾、杭创等）
+# patient_mapping:
+#   patient_id: "patient_id"
+#   name: "patient_name"
+#   id_card: "id_number"
+#   visit_card: "visit_card_no"
+#   address: "address"
+#   phone: "phone"
+#   birth_date: "birthdate"
+#   gender: "gender"
+# visit_mapping:
+#   visit_id: "visit_id"
+#   patient_id: "patient_id"
+#   visit_date: "visit_date"
+#   dept: "department"
+#   visit_type: "visit_type"
+
+# 医保系统导出格式
+# patient_mapping:
+#   patient_id: "YBID"
+#   name: "XM"
+#   id_card: "SFZH"
+#   visit_card: "CARDID"
+#   address: "DZ"
+#   phone: "DH"
+#   birth_date: "CSRQ"
+#   gender: "XB"
+# visit_mapping:
+#   visit_id: "JSSID"
+#   patient_id: "YBID"
+#   visit_date: "JSRQ"
+#   dept: "KSMC"
+#   visit_type: "JZLB"
+
+# 病案首页导出格式
+# patient_mapping:
+#   patient_id: "BAH"
+#   name: "XM"
+#   id_card: "SFZH"
+#   visit_card: "CARDNO"
+#   address: "HKDZ"
+#   phone: "LXDH"
+#   birth_date: "CSRQ"
+#   gender: "XB"
+# visit_mapping:
+#   visit_id: "ZYID"
+#   patient_id: "BAH"
+#   visit_date: "RYRQ"
+#   dept: "RYKM"
+#   visit_type: "JZJL"
